@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>以图会友大世界 · 3D 向前狂奔木头人</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background: linear-gradient(180deg, #ffd6e7 0%, #ffeaf3 55%, #fff5f9 100%);
+      color: #4a1532;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes pulsePink {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+    .animate-pulsePink {
+      animation: pulsePink 0.65s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="relative h-screen w-screen overflow-hidden">
+  <!-- 3D 渲染画布容器 -->
+  <div id="canvas-wrap" class="fixed inset-0 z-0 h-full w-full"></div>
+
+  <!-- 顶部 HUD -->
+  <header class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-col gap-2 p-3 sm:p-4">
+    <div class="mx-auto flex w-full max-w-2xl items-center justify-between gap-2 rounded-3xl border-2 border-pink-300/90 bg-white/85 px-3.5 py-2 shadow-lg shadow-pink-500/15 backdrop-blur-md">
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <span class="rounded-full bg-[#ff5ca8] px-2 py-0.5 text-[10px] font-black text-white">以图会友大世界</span>
+          <span id="hud-stage" class="truncate text-xs font-black text-[#6b1642] tabular-nums">第1关 · 包包</span>
+        </div>
+        <div class="mt-0.5 flex items-center gap-2 text-[11px] font-bold text-[#9d2b65] tabular-nums">
+          <span>终点: <strong id="hud-progress" class="text-[#db2777]">0%</strong></span>
+          <span>·</span>
+          <span id="hud-exp" class="rounded bg-pink-100 px-1.5 py-0.2 text-[10px] font-black text-[#be185d]">倍率 1.0x</span>
+        </div>
+      </div>
+
+      <div class="flex shrink-0 items-center gap-2 text-right tabular-nums">
+        <div class="rounded-2xl border border-pink-200 bg-pink-50/90 px-2.5 py-1">
+          <div class="text-[9px] font-extrabold text-[#b83276]">得分</div>
+          <div id="hud-score" class="text-sm font-black text-[#500d30]">0</div>
+        </div>
+        <div class="rounded-2xl border border-pink-200 bg-pink-50/90 px-2.5 py-1">
+          <div class="text-[9px] font-extrabold text-[#b83276]">最高分</div>
+          <div id="hud-best" class="text-sm font-black text-[#db2777]">0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 木头人信号灯提示 -->
+    <div class="mx-auto flex items-center justify-center">
+      <div id="light-banner" class="flex items-center gap-2 rounded-full border-2 border-pink-300 bg-white/90 px-4 py-1 text-xs font-black text-[#6b1642] shadow-md backdrop-blur-sm">
+        <span id="light-dot" class="h-3 w-3 rounded-full bg-[#ec4899]"></span>
+        <span id="light-text">准备向前狂奔</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 轻提示 Toast -->
+  <div id="toast-box" class="pointer-events-none fixed top-24 left-1/2 z-30 hidden -translate-x-1/2 rounded-full border-2 border-pink-300 bg-[#fff0f6]/95 px-4 py-1.5 text-xs font-black text-[#7a194b] shadow-lg">
+    <span id="toast-text"></span>
+  </div>
+
+  <!-- 底部触控操作区：左/右切道 + 长按向前狂奔 / 松手定格 -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-5">
+    <div class="mx-auto flex w-full max-w-xl items-center justify-between gap-2.5">
+      <button
+        id="lane-left-btn"
+        type="button"
+        class="pointer-events-auto flex h-14 w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 border-pink-300 bg-white/90 text-[#831843] shadow-md shadow-pink-500/15 backdrop-blur-sm active:scale-95 active:bg-pink-100"
+        aria-label="向左切道"
+      >
+        <span class="text-base font-black leading-none">←</span>
+        <span class="mt-0.5 text-[10px] font-extrabold">左道</span>
+      </button>
+
+      <button
+        id="sprint-hold-btn"
+        type="button"
+        class="pointer-events-auto flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl border-2 border-[#ff4da0] bg-gradient-to-r from-[#ff69b4] via-[#ff5ca8] to-[#ec4899] px-4 text-sm font-black text-white shadow-lg shadow-pink-500/35 transition active:scale-[0.98]"
+      >
+        <span id="sprint-btn-label">按住向前狂奔（松手定格）</span>
+      </button>
+
+      <button
+        id="lane-right-btn"
+        type="button"
+        class="pointer-events-auto flex h-14 w-16 shrink-0 flex-col items-center justify-center rounded-2xl border-2 border-pink-300 bg-white/90 text-[#831843] shadow-md shadow-pink-500/15 backdrop-blur-sm active:scale-95 active:bg-pink-100"
+        aria-label="向右切道"
+      >
+        <span class="text-base font-black leading-none">→</span>
+        <span class="mt-0.5 text-[10px] font-extrabold">右道</span>
+      </button>
+    </div>
+  </footer>
+
+  <!-- 开始遮罩 -->
+  <div id="start-overlay" class="fixed inset-0 z-30 flex items-center justify-center bg-pink-950/35 p-4 backdrop-blur-xs">
+    <div class="w-full max-w-sm rounded-3xl border-2 border-pink-300 bg-gradient-to-b from-[#fff7fb] to-[#ffe6f1] p-5 text-center shadow-2xl">
+      <div class="inline-block rounded-full bg-[#ff5ca8] px-3 py-0.5 text-[11px] font-black text-white">
+        粉色 3D 跑道 · 指数飙升
+      </div>
+      <h1 class="mt-2 text-xl font-black tracking-tight text-[#591237]">
+        以图会友大世界 · 3D 木头人
+      </h1>
+      <p class="mt-1.5 text-xs font-semibold leading-relaxed text-[#7a2952]">
+        润宝带着棕白小吉娃娃向终点<b>向前狂奔</b>！依次挑战 <b>包包 → 慢拖车 → G光头 → 兜 → 吉田茂 → 陈错</b>，从简单开局一路飙升至<b>爆炸难</b>，红灯回头前立刻松手定格！
+      </p>
+
+      <div class="mt-3 rounded-2xl border border-pink-200 bg-white/90 p-3 text-left text-[11px] font-semibold text-[#5c193c] space-y-1">
+        <div>🏃‍♂️ <b>向前狂奔</b>：长按屏幕/按钮或按住 <kbd class="rounded bg-pink-100 px-1 font-black">W / ↑ / 空格</kbd> 向前冲刺，松手立即木头人定格。</div>
+        <div>👀 <b>盯梢规则</b>：黄灯预警快松手，红灯回头时只要还在移动就会被抓包淘汰！</div>
+        <div>🦴 <b>左右切道</b>：点左右按钮或 <kbd class="rounded bg-pink-100 px-1 font-black">← / →</kbd> 吃粉晶骨头与绕开路障。</div>
+      </div>
+
+      <button
+        id="start-game-btn"
+        type="button"
+        class="mt-4 w-full rounded-2xl bg-gradient-to-r from-[#ff69b4] to-[#ec4899] py-3.5 text-sm font-black text-white shadow-lg shadow-pink-500/30 transition hover:brightness-105 active:scale-[0.98]"
+      >
+        开始向前狂奔
+      </button>
+    </div>
+  </div>
+
+  <!-- 结算遮罩 -->
+  <div id="gameover-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-pink-950/40 p-4 backdrop-blur-xs">
+    <div class="w-full max-w-sm rounded-3xl border-2 border-pink-300 bg-gradient-to-b from-[#fff7fb] to-[#ffe6f1] p-5 text-center shadow-2xl">
+      <div id="over-badge" class="inline-block rounded-full bg-rose-500 px-3 py-0.5 text-[11px] font-black text-white">
+        被盯梢抓包
+      </div>
+      <h2 id="over-title" class="mt-2 text-xl font-black text-[#591237]">木头人定格失败！</h2>
+      <p id="over-reason" class="mt-1 text-xs font-semibold text-[#7a2952]">
+        红灯亮起时还差一点点就定格住啦！
+      </p>
+
+      <div class="mt-3.5 grid grid-cols-3 gap-2 rounded-2xl border border-pink-200 bg-white/90 p-3 tabular-nums">
+        <div>
+          <div class="text-[10px] font-bold text-[#9d2b65]">抵达关卡</div>
+          <div id="over-stage" class="mt-0.5 text-sm font-black text-[#591237]">第1关</div>
+        </div>
+        <div>
+          <div class="text-[10px] font-bold text-[#9d2b65]">本局得分</div>
+          <div id="over-score" class="mt-0.5 text-sm font-black text-[#db2777]">0</div>
+        </div>
+        <div>
+          <div class="text-[10px] font-bold text-[#9d2b65]">历史最高</div>
+          <div id="over-best" class="mt-0.5 text-sm font-black text-[#be185d]">0</div>
+        </div>
+      </div>
+
+      <button
+        id="retry-game-btn"
+        type="button"
+        class="mt-4 w-full rounded-2xl bg-gradient-to-r from-[#ff69b4] to-[#ec4899] py-3.5 text-sm font-black text-white shadow-lg shadow-pink-500/30 transition hover:brightness-105 active:scale-[0.98]"
+      >
+        再来一局
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const BEST_KEY = 'yituhuiyou_3d_redlight_best_v1';
+
+      // 角色顺序依次为：包包、慢拖车、G光头、兜、吉田茂、陈错
+      // 难度曲线：第1关简单友好 -> 逐关指数飙升 -> 第6关及循环高倍为爆炸难
+      const STAGES = [
+        { id: 'baobao', name: '包包', tier: '简单', trackLen: 22, runSpeed: 6.2, expMult: 1.0, greenMin: 2.2, greenMax: 3.1, redMin: 0.95, redMax: 1.45, warnDur: 0.85 },
+        { id: 'man_tuoche', name: '慢拖车', tier: '普通', trackLen: 27, runSpeed: 8.2, expMult: 1.8, greenMin: 1.55, greenMax: 2.25, redMin: 1.05, redMax: 1.6, warnDur: 0.65 },
+        { id: 'g_guangtou', name: 'G光头', tier: '困难', trackLen: 32, runSpeed: 10.8, expMult: 3.2, greenMin: 1.05, greenMax: 1.65, redMin: 1.15, redMax: 1.75, warnDur: 0.48 },
+        { id: 'dou', name: '兜', tier: '炼狱', trackLen: 37, runSpeed: 13.8, expMult: 5.8, greenMin: 0.72, greenMax: 1.22, redMin: 1.2, redMax: 1.85, warnDur: 0.34 },
+        { id: 'yoshida_shigeru', name: '吉田茂', tier: '噩梦', trackLen: 42, runSpeed: 17.2, expMult: 10.5, greenMin: 0.48, greenMax: 0.88, redMin: 1.25, redMax: 1.95, warnDur: 0.23 },
+        { id: 'chen_cuo', name: '陈错', tier: '爆炸难', trackLen: 48, runSpeed: 21.5, expMult: 19.0, greenMin: 0.32, greenMax: 0.62, redMin: 1.3, redMax: 2.1, warnDur: 0.14 },
+      ];
+
+      const ui = {
+        wrap: document.getElementById('canvas-wrap'),
+        hudStage: document.getElementById('hud-stage'),
+        hudProgress: document.getElementById('hud-progress'),
+        hudExp: document.getElementById('hud-exp'),
+        hudScore: document.getElementById('hud-score'),
+        hudBest: document.getElementById('hud-best'),
+        lightBanner: document.getElementById('light-banner'),
+        lightDot: document.getElementById('light-dot'),
+        lightText: document.getElementById('light-text'),
+        toastBox: document.getElementById('toast-box'),
+        toastText: document.getElementById('toast-text'),
+        laneLeftBtn: document.getElementById('lane-left-btn'),
+        laneRightBtn: document.getElementById('lane-right-btn'),
+        sprintHoldBtn: document.getElementById('sprint-hold-btn'),
+        sprintBtnLabel: document.getElementById('sprint-btn-label'),
+        startOverlay: document.getElementById('start-overlay'),
+        startGameBtn: document.getElementById('start-game-btn'),
+        gameoverOverlay: document.getElementById('gameover-overlay'),
+        overBadge: document.getElementById('over-badge'),
+        overTitle: document.getElementById('over-title'),
+        overReason: document.getElementById('over-reason'),
+        overStage: document.getElementById('over-stage'),
+        overScore: document.getElementById('over-score'),
+        overBest: document.getElementById('over-best'),
+        retryGameBtn: document.getElementById('retry-game-btn'),
+      };
+
+      function loadBestScore() {
+        try {
+          const v = Number(localStorage.getItem(BEST_KEY));
+          return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+        } catch (e) {
+          return 0;
+        }
+      }
+
+      function saveBestScore(val) {
+        try {
+          localStorage.setItem(BEST_KEY, String(Math.floor(val)));
+        } catch (e) {}
+      }
+
+      // 音效合成器
+      let audioCtx = null;
+      function playTone(freq, dur = 0.08, type = 'sine', gainVal = 0.05) {
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (Ctx) audioCtx = new Ctx();
+          }
+          if (!audioCtx) return;
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + dur);
+        } catch (e) {}
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        if (toastTimer) clearTimeout(toastTimer);
+        ui.toastText.textContent = msg;
+        ui.toastBox.classList.remove('hidden');
+        toastTimer = setTimeout(() => ui.toastBox.classList.add('hidden'), 1500);
+      }
+
+      // 游戏状态
+      const game = {
+        phase: 'title', // 'title' | 'playing' | 'over'
+        stageIdx: 0,
+        progressDist: 0,
+        score: 0,
+        bestScore: loadBestScore(),
+        lane: 0, // -1 左道, 0 中道, 1 右道
+        holding: false,
+        playerSpeed: 0,
+        lightState: 'green', // 'green' | 'warn' | 'red'
+        lightTimer: 2.2,
+        currentYaw: Math.PI,
+        targetYaw: Math.PI,
+        animTime: 0,
+        lastFrameTime: performance.now(),
+      };
+
+      // Three.js 初始化
+      let scene, camera, renderer, roadTex;
+      let playerRig, dogRig, watcherRig, finishLineMesh;
+      let archGates = [];
+      let petals = [];
+      let boneMeshes = [];
+
+      // 生成粉色跑道网格与光带纹理
+      function createPinkRoadTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 512, 0);
+        grad.addColorStop(0, '#ff9ec7');
+        grad.addColorStop(0.5, '#ffc2dc');
+        grad.addColorStop(1, '#ff9ec7');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 512, 512);
+
+        // 跑道中心与分道粉白光带
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.fillRect(166, 0, 6, 512);
+        ctx.fillRect(340, 0, 6, 512);
+
+        // 横向推进标尺线
+        ctx.strokeStyle = 'rgba(236, 72, 153, 0.28)';
+        ctx.lineWidth = 4;
+        for (let y = 0; y < 512; y += 64) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(512, y);
+          ctx.stroke();
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1, 14);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
+
+      // 制作角色面部贴图（支持包包、慢拖车、G光头、兜、吉田茂、陈错）
+      function createCharacterFaceTexture(charId) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+
+        ctx.fillStyle = '#ffe5d4';
+        ctx.fillRect(0, 0, 256, 256);
+
+        if (charId === 'baobao') {
+          ctx.fillStyle = '#831843';
+          ctx.fillRect(0, 0, 256, 78);
+          ctx.fillStyle = '#fbcfe8';
+          ctx.beginPath();
+          ctx.arc(64, 144, 14, 0, Math.PI * 2);
+          ctx.arc(192, 144, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#3b1628';
+          ctx.beginPath();
+          ctx.arc(88, 122, 11, 0, Math.PI * 2);
+          ctx.arc(168, 122, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath();
+          ctx.arc(128, 174, 18, 0, Math.PI);
+          ctx.fill();
+        } else if (charId === 'man_tuoche') {
+          ctx.fillStyle = '#10b981';
+          ctx.fillRect(0, 58, 256, 22);
+          ctx.strokeStyle = '#064e3b';
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          ctx.moveTo(64, 102);
+          ctx.lineTo(112, 114);
+          ctx.moveTo(192, 102);
+          ctx.lineTo(144, 114);
+          ctx.stroke();
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.arc(90, 128, 11, 0, Math.PI * 2);
+          ctx.arc(166, 128, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#047857';
+          ctx.lineWidth = 9;
+          ctx.beginPath();
+          ctx.arc(128, 166, 24, 0.1 * Math.PI, 0.9 * Math.PI);
+          ctx.stroke();
+        } else if (charId === 'g_guangtou') {
+          ctx.fillStyle = '#f5cba7';
+          ctx.fillRect(0, 0, 256, 256);
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(92, 42, 28, 10, -0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#451a03';
+          ctx.lineWidth = 10;
+          ctx.beginPath();
+          ctx.moveTo(62, 98);
+          ctx.lineTo(112, 106);
+          ctx.moveTo(194, 98);
+          ctx.lineTo(144, 106);
+          ctx.stroke();
+          ctx.fillStyle = '#18181b';
+          ctx.fillRect(58, 114, 54, 28);
+          ctx.fillRect(144, 114, 54, 28);
+          ctx.fillRect(112, 122, 32, 9);
+          ctx.strokeStyle = '#7c2d12';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.moveTo(98, 184);
+          ctx.lineTo(158, 184);
+          ctx.stroke();
+        } else if (charId === 'dou') {
+          ctx.fillStyle = '#4338ca';
+          ctx.fillRect(0, 0, 256, 68);
+          ctx.fillStyle = '#4f46e5';
+          ctx.fillRect(46, 98, 164, 42);
+          ctx.fillStyle = '#a5f3fc';
+          ctx.fillRect(62, 106, 52, 24);
+          ctx.fillRect(142, 106, 52, 24);
+          ctx.strokeStyle = '#312e81';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.moveTo(104, 180);
+          ctx.lineTo(152, 180);
+          ctx.stroke();
+        } else if (charId === 'yoshida_shigeru') {
+          ctx.fillStyle = '#b45309';
+          ctx.fillRect(0, 0, 256, 62);
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(56, 104, 54, 34);
+          ctx.strokeRect(146, 104, 54, 34);
+          ctx.beginPath();
+          ctx.moveTo(110, 120);
+          ctx.lineTo(146, 120);
+          ctx.stroke();
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.arc(83, 121, 8, 0, Math.PI * 2);
+          ctx.arc(173, 121, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#92400e';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.moveTo(92, 182);
+          ctx.quadraticCurveTo(128, 166, 164, 182);
+          ctx.stroke();
+        } else {
+          // 陈错
+          ctx.fillStyle = '#ea580c';
+          ctx.fillRect(0, 0, 256, 74);
+          ctx.fillStyle = '#3b1628';
+          ctx.beginPath();
+          ctx.arc(88, 122, 11, 0, Math.PI * 2);
+          ctx.arc(168, 122, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ea580c';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.arc(132, 172, 20, 0.1 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
+
+      // 构建跑者润宝与小吉娃娃 3D 模型
+      function buildRunnerGroup() {
+        const root = new THREE.Group();
+
+        const coatMat = new THREE.MeshStandardMaterial({ color: 0xff69b4, roughness: 0.45 });
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe2c8, roughness: 0.55 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: 0x5a371e, roughness: 0.65 });
+        const limbMat = new THREE.MeshStandardMaterial({ color: 0x4a1532, roughness: 0.6 });
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.86, 0.42), coatMat);
+        torso.position.set(0, 0.96, 0);
+        torso.castShadow = true;
+        root.add(torso);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.64, 0.62), skinMat);
+        head.position.set(0, 1.74, 0);
+        head.castShadow = true;
+        root.add(head);
+
+        const hairCap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.66), hairMat);
+        hairCap.position.set(0, 2.0, -0.02);
+        root.add(hairCap);
+
+        const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.22), coatMat);
+        leftArm.position.set(-0.46, 0.98, 0);
+        root.add(leftArm);
+
+        const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.62, 0.22), coatMat);
+        rightArm.position.set(0.46, 0.98, 0);
+        root.add(rightArm);
+
+        const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.24), limbMat);
+        leftLeg.position.set(-0.18, 0.28, 0);
+        root.add(leftLeg);
+
+        const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.24), limbMat);
+        rightLeg.position.set(0.18, 0.28, 0);
+        root.add(rightLeg);
+
+        // 身旁棕白小吉娃娃
+        const dogGroup = new THREE.Group();
+        dogGroup.position.set(0.72, 0, 0.15);
+
+        const dogWhiteMat = new THREE.MeshStandardMaterial({ color: 0xfffdf7, roughness: 0.5 });
+        const dogTanMat = new THREE.MeshStandardMaterial({ color: 0xd47a2a, roughness: 0.55 });
+
+        const dogBody = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.54), dogWhiteMat);
+        dogBody.position.set(0, 0.28, 0);
+        dogBody.castShadow = true;
+        dogGroup.add(dogBody);
+
+        const dogPatch = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.22, 0.26), dogTanMat);
+        dogPatch.position.set(0, 0.35, 0.04);
+        dogGroup.add(dogPatch);
+
+        const dogHead = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.36), dogWhiteMat);
+        dogHead.position.set(0, 0.56, -0.22);
+        dogGroup.add(dogHead);
+
+        const earL = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 6), dogTanMat);
+        earL.position.set(-0.14, 0.82, -0.22);
+        earL.rotation.z = 0.22;
+        dogGroup.add(earL);
+
+        const earR = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 6), dogTanMat);
+        earR.position.set(0.14, 0.82, -0.22);
+        earR.rotation.z = -0.22;
+        dogGroup.add(earR);
+
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.08), dogTanMat);
+        tail.position.set(0, 0.45, 0.3);
+        tail.rotation.x = -0.5;
+        dogGroup.add(tail);
+
+        const dLegFL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 0.09), dogWhiteMat);
+        dLegFL.position.set(-0.12, 0.08, -0.16);
+        const dLegFR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 0.09), dogWhiteMat);
+        dLegFR.position.set(0.12, 0.08, -0.16);
+        const dLegBL = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 0.09), dogWhiteMat);
+        dLegBL.position.set(-0.12, 0.08, 0.16);
+        const dLegBR = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 0.09), dogWhiteMat);
+        dLegBR.position.set(0.12, 0.08, 0.16);
+        dogGroup.add(dLegFL, dLegFR, dLegBL, dLegBR);
+
+        root.add(dogGroup);
+
+        root.userData = {
+          torso,
+          head,
+          leftArm,
+          rightArm,
+          leftLeg,
+          rightLeg,
+          dogGroup,
+          tail,
+          dLegFL,
+          dLegFR,
+          dLegBL,
+          dLegBR,
+        };
+        return root;
+      }
+
+      // 构建前方盯梢角色 3D 模型（包包、慢拖车、G光头、兜、吉田茂、陈错）
+      function buildWatcherGroup(charId) {
+        const root = new THREE.Group();
+
+        const palette = {
+          baobao: { outfit: 0xf472b6, accent: 0xfbcfe8, scale: 1.0 },
+          man_tuoche: { outfit: 0x10b981, accent: 0x34d399, scale: 1.12 },
+          g_guangtou: { outfit: 0x27272a, accent: 0xf59e0b, scale: 1.08 },
+          dou: { outfit: 0x4f46e5, accent: 0xa5f3fc, scale: 1.04 },
+          yoshida_shigeru: { outfit: 0xd97706, accent: 0xfde68a, scale: 1.06 },
+          chen_cuo: { outfit: 0xf97316, accent: 0xffedd5, scale: 1.02 },
+        };
+        const p = palette[charId] || palette.baobao;
+
+        const bodyMat = new THREE.MeshStandardMaterial({ color: p.outfit, roughness: 0.45 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: p.accent, roughness: 0.4 });
+        const faceTex = createCharacterFaceTexture(charId);
+        const faceMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.55 });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.45, 0.68), bodyMat);
+        body.position.set(0, 1.15, 0);
+        body.castShadow = true;
+        root.add(body);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.96, 0.92), faceMat);
+        head.position.set(0, 2.38, 0);
+        head.castShadow = true;
+        root.add(head);
+
+        if (charId === 'g_guangtou') {
+          const dome = new THREE.Mesh(new THREE.SphereGeometry(0.48, 16, 12), new THREE.MeshStandardMaterial({ color: 0xf5cba7, roughness: 0.35 }));
+          dome.position.set(0, 2.78, 0);
+          root.add(dome);
+        } else if (charId === 'baobao') {
+          const bag = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.26), accentMat);
+          bag.position.set(0.76, 1.05, 0);
+          root.add(bag);
+        } else if (charId === 'man_tuoche') {
+          const barL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.65, 0.28), accentMat);
+          barL.position.set(-0.76, 1.35, 0);
+          const barR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.65, 0.28), accentMat);
+          barR.position.set(0.76, 1.35, 0);
+          root.add(barL, barR);
+        }
+
+        const aura = new THREE.Mesh(
+          new THREE.RingGeometry(1.05, 1.24, 32),
+          new THREE.MeshBasicMaterial({ color: 0xff5ca8, side: THREE.DoubleSide })
+        );
+        aura.position.set(0, 2.38, -0.5);
+        root.add(aura);
+
+        root.scale.setScalar(p.scale);
+        root.userData = { aura };
+        return root;
+      }
+
+      function initScene() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0xffd6e7);
+        scene.fog = new THREE.FogExp2(0xffd6e7, 0.015);
+
+        const w = ui.wrap.clientWidth || window.innerWidth;
+        const h = ui.wrap.clientHeight || window.innerHeight;
+
+        camera = new THREE.PerspectiveCamera(56, w / h, 0.1, 140);
+        camera.position.set(0, 5.2, 8.6);
+        camera.lookAt(0, 1.4, -8);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        ui.wrap.innerHTML = '';
+        ui.wrap.appendChild(renderer.domElement);
+
+        const hemi = new THREE.HemisphereLight(0xfff0f7, 0xf472b6, 1.15);
+        scene.add(hemi);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
+        dirLight.position.set(6, 14, 8);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        // 粉色跑道
+        roadTex = createPinkRoadTexture();
+        const roadMat = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.45 });
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 120), roadMat);
+        road.rotation.x = -Math.PI / 2;
+        road.position.set(0, 0, -45);
+        road.receiveShadow = true;
+        scene.add(road);
+
+        // 粉白护栏与灯柱
+        const railMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+        const lampMat = new THREE.MeshStandardMaterial({ color: 0xff5ca8, emissive: 0xff5ca8, emissiveIntensity: 0.25 });
+        for (let z = 6; z >= -95; z -= 11) {
+          const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.1, 10), railMat);
+          postL.position.set(-4.35, 1.05, z);
+          const bulbL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), lampMat);
+          bulbL.position.set(-4.35, 2.2, z);
+
+          const postR = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.1, 10), railMat);
+          postR.position.set(4.35, 1.05, z);
+          const bulbR = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), lampMat);
+          bulbR.position.set(4.35, 2.2, z);
+
+          scene.add(postL, bulbL, postR, bulbR);
+        }
+
+        // 粉色拱门层次
+        archGates = [];
+        const archMat = new THREE.MeshStandardMaterial({ color: 0xff85c0, roughness: 0.4 });
+        for (let i = 0; i < 5; i += 1) {
+          const archGroup = new THREE.Group();
+          const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.4, 0.32), archMat);
+          pillarL.position.set(-4.2, 2.2, 0);
+          const pillarR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.4, 0.32), archMat);
+          pillarR.position.set(4.2, 2.2, 0);
+          const topBar = new THREE.Mesh(new THREE.BoxGeometry(8.72, 0.36, 0.42), archMat);
+          topBar.position.set(0, 4.4, 0);
+          archGroup.add(pillarL, pillarR, topBar);
+          archGroup.position.set(0, 0, -14 - i * 16);
+          scene.add(archGroup);
+          archGates.push(archGroup);
+        }
+
+        // 终点线光带
+        finishLineMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(8.2, 1.2),
+          new THREE.MeshBasicMaterial({ color: 0xff2e93, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+        );
+        finishLineMesh.rotation.x = -Math.PI / 2;
+        finishLineMesh.position.set(0, 0.03, -24);
+        scene.add(finishLineMesh);
+
+        // 粉樱花瓣粒子
+        petals = [];
+        const petalGeo = new THREE.PlaneGeometry(0.22, 0.16);
+        const petalMat = new THREE.MeshBasicMaterial({ color: 0xffb3d6, side: THREE.DoubleSide });
+        for (let i = 0; i < 36; i += 1) {
+          const p = new THREE.Mesh(petalGeo, petalMat);
+          p.position.set((Math.random() - 0.5) * 14, 1 + Math.random() * 8, -Math.random() * 45);
+          p.userData = {
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: 0.7 + Math.random() * 1.2,
+            vz: 1.5 + Math.random() * 2.5,
+            rotSpeed: 1.5 + Math.random() * 2.5,
+          };
+          scene.add(p);
+          petals.push(p);
+        }
+
+        // 粉晶骨头拾取物
+        boneMeshes = [];
+        const boneMat = new THREE.MeshStandardMaterial({ color: 0xfff5f9, emissive: 0xff85c0, emissiveIntensity: 0.25 });
+        const shaftGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.68, 10);
+        const knobGeo = new THREE.SphereGeometry(0.17, 10, 10);
+        for (let i = 0; i < 4; i += 1) {
+          const bGroup = new THREE.Group();
+          const shaft = new THREE.Mesh(shaftGeo, boneMat);
+          shaft.rotation.z = Math.PI / 2;
+          const k1 = new THREE.Mesh(knobGeo, boneMat);
+          k1.position.set(-0.34, 0.08, 0);
+          const k2 = new THREE.Mesh(knobGeo, boneMat);
+          k2.position.set(-0.34, -0.08, 0);
+          const k3 = new THREE.Mesh(knobGeo, boneMat);
+          k3.position.set(0.34, 0.08, 0);
+          const k4 = new THREE.Mesh(knobGeo, boneMat);
+          k4.position.set(0.34, -0.08, 0);
+          bGroup.add(shaft, k1, k2, k3, k4);
+          bGroup.position.set(0, 0.85, -18 - i * 11);
+          bGroup.userData = { lane: 0, collected: false };
+          scene.add(bGroup);
+          boneMeshes.push(bGroup);
+        }
+
+        playerRig = buildRunnerGroup();
+        playerRig.position.set(0, 0, 2.2);
+        scene.add(playerRig);
+
+        setupStageCharacters(0);
+      }
+
+      function setupStageCharacters(stageIdx) {
+        const cfg = STAGES[stageIdx % STAGES.length];
+        if (watcherRig) {
+          scene.remove(watcherRig);
+        }
+        watcherRig = buildWatcherGroup(cfg.id);
+        watcherRig.position.set(0, 0, -24);
+        game.currentYaw = Math.PI;
+        game.targetYaw = Math.PI;
+        watcherRig.rotation.y = game.currentYaw;
+        scene.add(watcherRig);
+
+        game.progressDist = 0;
+        game.lightState = 'green';
+        game.lightTimer = cfg.greenMax * 0.85;
+        resetBones();
+        syncLightBanner();
+        syncHud();
+      }
+
+      function resetBones() {
+        const lanes = [-2.2, 0, 2.2];
+        boneMeshes.forEach((b, idx) => {
+          const ln = lanes[Math.floor(Math.random() * lanes.length)];
+          b.userData.lane = ln;
+          b.userData.collected = false;
+          b.visible = true;
+          b.position.set(ln, 0.85, -15 - idx * 9.5);
+        });
+      }
+
+      function syncLightBanner() {
+        const cfg = STAGES[game.stageIdx % STAGES.length];
+        const loopIdx = Math.floor(game.stageIdx / STAGES.length);
+        const tierLabel = loopIdx > 0 ? `爆炸难×${loopIdx + 1}` : cfg.tier;
+        if (game.lightState === 'green') {
+          ui.lightBanner.className =
+            'flex items-center gap-2 rounded-full border-2 border-[#6bcb77] bg-[#ecfdf3]/95 px-4 py-1 text-xs font-black text-[#166534] shadow-md';
+          ui.lightDot.className = 'h-3 w-3 rounded-full bg-[#22c55e]';
+          ui.lightText.textContent = `[${tierLabel}] ${cfg.name}背对 · 按住狂奔！`;
+        } else if (game.lightState === 'warn') {
+          ui.lightBanner.className =
+            'flex items-center gap-2 rounded-full border-2 border-[#f59e0b] bg-[#fffbeb]/95 px-4 py-1 text-xs font-black text-[#92400e] shadow-md animate-pulsePink';
+          ui.lightDot.className = 'h-3 w-3 rounded-full bg-[#f59e0b]';
+          ui.lightText.textContent = `[${tierLabel}] ${cfg.name}即将回头 · 快松手！`;
+        } else {
+          ui.lightBanner.className =
+            'flex items-center gap-2 rounded-full border-2 border-[#f43f5e] bg-[#fff1f2]/95 px-4 py-1 text-xs font-black text-[#9f1239] shadow-md';
+          ui.lightDot.className = 'h-3 w-3 rounded-full bg-[#f43f5e]';
+          ui.lightText.textContent = `[${tierLabel}] 红灯盯梢中 · 绝对定格！`;
+        }
+      }
+
+      function syncHud() {
+        const cfg = STAGES[game.stageIdx % STAGES.length];
+        const loopIdx = Math.floor(game.stageIdx / STAGES.length);
+        const mult = cfg.expMult * Math.pow(1.8, loopIdx);
+        const pct = Math.min(100, Math.floor((game.progressDist / cfg.trackLen) * 100));
+        ui.hudStage.textContent = `第${game.stageIdx + 1}关 · ${cfg.name}`;
+        ui.hudProgress.textContent = `${pct}%`;
+        ui.hudExp.textContent = `倍率 ${mult.toFixed(1)}x`;
+        ui.hudScore.textContent = String(Math.floor(game.score));
+        ui.hudBest.textContent = String(Math.floor(game.bestScore));
+      }
+
+      function triggerGameOver(badge, title, reason) {
+        if (game.phase !== 'playing') return;
+        game.phase = 'over';
+        game.holding = false;
+        game.playerSpeed = 0;
+        ui.sprintBtnLabel.textContent = '按住向前狂奔（松手定格）';
+        playTone(190, 0.24, 'sawtooth', 0.07);
+
+        const finalScore = Math.floor(game.score);
+        if (finalScore > game.bestScore) {
+          game.bestScore = finalScore;
+          saveBestScore(finalScore);
+        }
+
+        const cfg = STAGES[game.stageIdx % STAGES.length];
+        ui.overBadge.textContent = badge;
+        ui.overTitle.textContent = title;
+        ui.overReason.textContent = reason;
+        ui.overStage.textContent = `第${game.stageIdx + 1}关·${cfg.name}`;
+        ui.overScore.textContent = String(finalScore);
+        ui.overBest.textContent = String(game.bestScore);
+        ui.gameoverOverlay.classList.remove('hidden');
+        ui.gameoverOverlay.classList.add('flex');
+      }
+
+      function advanceStage() {
+        const prevCfg = STAGES[game.stageIdx % STAGES.length];
+        const prevLoop = Math.floor(game.stageIdx / STAGES.length);
+        const prevMult = prevCfg.expMult * Math.pow(1.8, prevLoop);
+        const stageBonus = Math.floor(150 * prevMult);
+        game.score += stageBonus;
+        if (game.score > game.bestScore) {
+          game.bestScore = Math.floor(game.score);
+          saveBestScore(game.bestScore);
+        }
+
+        game.stageIdx += 1;
+        const nextCfg = STAGES[game.stageIdx % STAGES.length];
+        const nextLoop = Math.floor(game.stageIdx / STAGES.length);
+        const tagText = nextLoop > 0 ? `爆炸难×${nextLoop + 1}` : nextCfg.tier;
+        showToast(`闯关 +${stageBonus}！第${game.stageIdx + 1}关「${nextCfg.name}」（${tagText}）`);
+        playTone(880 + Math.min(400, game.stageIdx * 45), 0.12, 'triangle', 0.06);
+        setupStageCharacters(game.stageIdx);
+      }
+
+      function startNewRun() {
+        game.phase = 'playing';
+        game.stageIdx = 0;
+        game.progressDist = 0;
+        game.score = 0;
+        game.lane = 0;
+        game.holding = false;
+        game.playerSpeed = 0;
+        ui.sprintBtnLabel.textContent = '按住向前狂奔（松手定格）';
+        ui.startOverlay.classList.add('hidden');
+        ui.gameoverOverlay.classList.add('hidden');
+        ui.gameoverOverlay.classList.remove('flex');
+        setupStageCharacters(0);
+        playTone(660, 0.08, 'sine', 0.05);
+      }
+
+      function setHolding(active) {
+        if (game.phase !== 'playing') {
+          game.holding = false;
+          ui.sprintBtnLabel.textContent = '按住向前狂奔（松手定格）';
+          return;
+        }
+        game.holding = active;
+        ui.sprintBtnLabel.textContent = active ? '🔥 向前狂奔中 · 随时准备松手！' : '🗿 木头人定格中';
+      }
+
+      function shiftLane(delta) {
+        if (game.phase !== 'playing') return;
+        game.lane = Math.max(-1, Math.min(1, game.lane + delta));
+        playTone(520 + game.lane * 80, 0.05, 'triangle', 0.035);
+      }
+
+      // 绑定按钮与键盘
+      ui.startGameBtn.addEventListener('click', startNewRun);
+      ui.retryGameBtn.addEventListener('click', startNewRun);
+
+      ui.laneLeftBtn.addEventListener('click', () => shiftLane(-1));
+      ui.laneRightBtn.addEventListener('click', () => shiftLane(1));
+
+      const pressHold = (e) => {
+        if (e) e.preventDefault();
+        setHolding(true);
+      };
+      const releaseHold = (e) => {
+        if (e) e.preventDefault();
+        setHolding(false);
+      };
+
+      ui.sprintHoldBtn.addEventListener('pointerdown', pressHold);
+      window.addEventListener('pointerup', releaseHold);
+      window.addEventListener('pointercancel', releaseHold);
+      ui.wrap.addEventListener('pointerdown', pressHold);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          if (!e.repeat) setHolding(true);
+        } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+          e.preventDefault();
+          if (!e.repeat) shiftLane(-1);
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+          e.preventDefault();
+          if (!e.repeat) shiftLane(1);
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          setHolding(false);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (!renderer || !camera) return;
+        const w = ui.wrap.clientWidth || window.innerWidth;
+        const h = ui.wrap.clientHeight || window.innerHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+
+      // 主循环
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, Math.max(0.001, (now - game.lastFrameTime) / 1000));
+        game.lastFrameTime = now;
+        game.animTime += dt;
+
+        const cfg = STAGES[game.stageIdx % STAGES.length];
+        const loopIdx = Math.floor(game.stageIdx / STAGES.length);
+        const expScale = Math.pow(1.22, game.stageIdx);
+        const runSpeed = cfg.runSpeed * Math.pow(1.18, loopIdx);
+        const expMult = cfg.expMult * Math.pow(1.8, loopIdx);
+
+        // 粉樱跑道纹理随向前跑动推进
+        if (roadTex) {
+          roadTex.offset.y -= (game.playerSpeed * 0.08 + 0.15) * dt;
+        }
+
+        // 花瓣飘落与拱门景深循环
+        petals.forEach((p) => {
+          p.position.x += p.userData.vx * dt;
+          p.position.y -= p.userData.vy * dt;
+          p.position.z += (p.userData.vz + game.playerSpeed * 0.45) * dt;
+          p.rotation.x += p.userData.rotSpeed * dt;
+          p.rotation.y += p.userData.rotSpeed * 0.7 * dt;
+          if (p.position.y < 0.2) p.position.y = 7.5;
+          if (p.position.z > 9) {
+            p.position.z = -42 - Math.random() * 10;
+            p.position.x = (Math.random() - 0.5) * 14;
+          }
+        });
+
+        archGates.forEach((g) => {
+          g.position.z += (game.playerSpeed * 0.85 + 0.5) * dt;
+          if (g.position.z > 10) {
+            g.position.z -= 80;
+          }
+        });
+
+        if (game.phase === 'playing') {
+          game.lightTimer -= dt;
+          if (game.lightTimer <= 0) {
+            if (game.lightState === 'green') {
+              game.lightState = 'warn';
+              game.lightTimer = Math.max(0.11, (cfg.warnDur || 0.4) / expScale);
+              game.targetYaw = Math.PI * 0.45;
+              playTone(680 + loopIdx * 80, 0.07, 'square', 0.035);
+            } else if (game.lightState === 'warn') {
+              game.lightState = 'red';
+              game.lightTimer = cfg.redMin + Math.random() * (cfg.redMax - cfg.redMin);
+              game.targetYaw = 0;
+              playTone(340 + loopIdx * 60, 0.11, 'sawtooth', 0.05);
+            } else {
+              game.lightState = 'green';
+              game.lightTimer = Math.max(0.2, (cfg.greenMin + Math.random() * (cfg.greenMax - cfg.greenMin)) / expScale);
+              game.targetYaw = Math.PI;
+              playTone(760 + loopIdx * 70, 0.07, 'sine', 0.04);
+            }
+            syncLightBanner();
+          }
+
+          if (watcherRig) {
+            const turnRate = (11 + game.stageIdx * 3.2) * expScale;
+            game.currentYaw += (game.targetYaw - game.currentYaw) * Math.min(1, turnRate * dt);
+            watcherRig.rotation.y = game.currentYaw;
+          }
+
+          // 向前冲刺与定格速度控制
+          const desiredSpeed = game.holding ? runSpeed : 0;
+          game.playerSpeed += (desiredSpeed - game.playerSpeed) * Math.min(1, (16 + game.stageIdx * 2.5) * dt);
+          if (!game.holding && game.playerSpeed < 0.08) {
+            game.playerSpeed = 0;
+          }
+
+          const stepDist = game.playerSpeed * dt;
+          game.progressDist += stepDist;
+          game.score += stepDist * (2.2 * expMult);
+
+          // 红灯回头或即将回头时移动判定
+          const caughtOnRed = game.lightState === 'red' && game.playerSpeed > 0.35;
+          const caughtLateWarn = game.lightState === 'warn' && game.lightTimer < 0.08 && game.holding && game.playerSpeed > 1.2;
+          if (caughtOnRed || caughtLateWarn) {
+            triggerGameOver(
+              '红灯抓包',
+              `${cfg.name}回头抓住了正在移动的润宝！`,
+              `第${game.stageIdx + 1}关（${cfg.tier}）红灯亮起时必须完全静止定格！`
+            );
+          } else if (game.progressDist >= cfg.trackLen) {
+            advanceStage();
+          }
+
+          // 粉晶骨头拾取
+          const px = game.lane * 2.2;
+          boneMeshes.forEach((b) => {
+            if (b.userData.collected) return;
+            b.rotation.y += 2.6 * dt;
+            b.position.z += (game.playerSpeed * 0.9 + 1.2) * dt;
+            if (Math.abs(b.position.z - 2.2) < 1.25 && Math.abs(b.position.x - px) < 1.1) {
+              b.userData.collected = true;
+              b.visible = false;
+              const pts = Math.floor(40 * expMult);
+              game.score += pts;
+              playTone(840, 0.06, 'sine', 0.045);
+              showToast(`吃到粉晶骨头 +${pts} 分`);
+            }
+            if (b.position.z > 7) {
+              const lanes = [-2.2, 0, 2.2];
+              const ln = lanes[Math.floor(Math.random() * lanes.length)];
+              b.userData.lane = ln;
+              b.userData.collected = false;
+              b.visible = true;
+              b.position.set(ln, 0.85, -34 - Math.random() * 14);
+            }
+          });
+        }
+
+        // 润宝与棕白小吉娃娃向前狂奔动画
+        if (playerRig) {
+          const targetX = game.lane * 2.2;
+          playerRig.position.x += (targetX - playerRig.position.x) * Math.min(1, 14 * dt);
+
+          const u = playerRig.userData;
+          const strideFactor = Math.min(1, game.playerSpeed / 6);
+          const swing = Math.sin(game.animTime * 18) * 0.82 * strideFactor;
+
+          u.leftLeg.rotation.x = swing;
+          u.rightLeg.rotation.x = -swing;
+          u.leftArm.rotation.x = -swing * 0.85;
+          u.rightArm.rotation.x = swing * 0.85;
+          u.torso.rotation.x = -0.18 * strideFactor;
+          u.torso.position.y = 0.96 + Math.abs(Math.cos(game.animTime * 18)) * 0.08 * strideFactor;
+
+          u.dLegFL.rotation.x = swing * 1.15;
+          u.dLegBR.rotation.x = swing * 1.15;
+          u.dLegFR.rotation.x = -swing * 1.15;
+          u.dLegBL.rotation.x = -swing * 1.15;
+          u.tail.rotation.z = Math.sin(game.animTime * 22) * 0.45;
+        }
+
+        // 终点线随进度靠近
+        if (finishLineMesh) {
+          const ratio = Math.min(1, game.progressDist / Math.max(1, cfg.trackLen));
+          finishLineMesh.position.z = -24 + ratio * 25;
+        }
+
+        // 相机轻微跟随与冲刺 FOV 张力
+        if (camera) {
+          camera.position.x += (playerRig.position.x * 0.35 - camera.position.x) * Math.min(1, 7 * dt);
+          const targetFov = game.holding && game.phase === 'playing' ? 62 : 55;
+          camera.fov += (targetFov - camera.fov) * Math.min(1, 8 * dt);
+          camera.updateProjectionMatrix();
+        }
+
+        syncHud();
+        renderer.render(scene, camera);
+      }
+
+      initScene();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
